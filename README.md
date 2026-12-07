@@ -1,4 +1,3 @@
-# E-Boat-Senior-Design-
 # Electric Boat CAN-to-NMEA 2000 Hub
 
 An ESP32-S3 based hub that joins an NMEA 2000 marine network and publishes electric-boat data (battery voltage and temperature) as standard NMEA 2000 messages, so it can be displayed on a marine chartplotter. Built as a senior design (capstone) project.
@@ -56,28 +55,155 @@ The bus runs at **250 kbit/s**, as NMEA 2000 requires.
 
 ## Setup
 
-### Firmware (Arduino IDE)
+This walks from a fresh Windows PC to a working bench setup. Do the steps in order. Each step ends with a **Check** so you know it worked before moving on. Commands are for Windows Command Prompt, and every command says which folder to run it from.
 
-1. Install the Arduino IDE and add ESP32 board support (Espressif's `esp32` package).
-2. Arduino requires each sketch to live in a folder with the same name. Put each file in its own folder:
-   - `PGN_TransmitterReceiver_sketch/PGN_TransmitterReceiver_sketch.ino`
-   - `BMS_simulator/BMS_simulator.ino`
-3. Open a sketch and set **Tools** to:
+### 0. What you need
+
+**Hardware**
+- 2x ESP32-S3 boards with a CAN transceiver, plus 2x USB **data** cables (charge-only cables won't work)
+- SH-C31G USB-to-CAN adapter and its USB cable
+- Jumper wires, and 120 ohm resistors if your boards or adapter don't already terminate the bus
+- Simrad GO XSE chartplotter and an NMEA 2000 backbone (only needed for the final end-to-end test in [Usage](#usage))
+
+**Software** (installed in the steps below): Arduino IDE 2, the ESP32 board package, Python 3 with `pyserial`, and optionally Git.
+
+### 1. Get the project files
+
+**Option A: Git.** Open Command Prompt and run:
+
+```
+cd %USERPROFILE%\Documents
+git clone <repo-url>
+cd <repo-folder-name>
+```
+
+Replace `<repo-url>` with this repository's URL and `<repo-folder-name>` with the folder Git creates.
+
+**Option B: ZIP.** On the GitHub page click **Code > Download ZIP**, then extract it.
+
+**Check:** run `dir` from the repository folder. You should see `PGN_TransmitterReceiver_sketch.ino`, `BMS_simulator.ino` and `can_live_monitor.py`.
+
+### 2. Put each sketch in its own folder
+
+The Arduino IDE only opens a sketch whose folder has the same name as the `.ino` file. From the **repository folder** (the one containing the `.ino` files), run:
+
+```
+mkdir PGN_TransmitterReceiver_sketch
+move PGN_TransmitterReceiver_sketch.ino PGN_TransmitterReceiver_sketch\
+mkdir BMS_simulator
+move BMS_simulator.ino BMS_simulator\
+```
+
+`can_live_monitor.py` stays where it is.
+
+**Check:** each new folder contains exactly one `.ino` file.
+
+### 3. Install the Arduino IDE and ESP32 support
+
+1. Download **Arduino IDE 2** from [arduino.cc/en/software](https://www.arduino.cc/en/software) and install it with the default options.
+2. Open it and go to **File > Preferences**. In **Additional boards manager URLs**, add:
+   ```
+   https://espressif.github.io/arduino-esp32/package_esp32_index.json
+   ```
+   Click **OK**.
+3. Go to **Tools > Board > Boards Manager**, search for `esp32`, and install **esp32 by Espressif Systems**. This can take several minutes.
+
+**Check:** **Tools > Board > esp32** lists **ESP32S3 Dev Module**.
+
+### 4. Flash the hub (board 1)
+
+1. Plug board 1 into the PC. If the board has two USB ports and no COM port appears, try the other port.
+2. In the Arduino IDE, go to **File > Open** and open `PGN_TransmitterReceiver_sketch\PGN_TransmitterReceiver_sketch.ino`.
+3. Under **Tools**, set:
    - Board: **ESP32S3 Dev Module**
    - USB CDC On Boot: **Enabled**
    - Flash Size: **8MB**
    - PSRAM: **OPI PSRAM**
-4. Select the board's COM port and upload. Repeat for the second board with the other sketch.
+4. Under **Tools > Port**, select the board's COM port. If you're unsure which one it is, unplug the board, look at the list, plug it back in, and pick the one that appears.
+5. Click **Upload** (the right-arrow button) and wait for `Done uploading`.
+6. Open **Tools > Serial Monitor** and set the baud rate (bottom right) to **115200**.
+
+**Check:** the serial monitor shows:
+
+```
+TRANSMITTER starting
+18EE0015
+Address claim sent
+TWAI driver started at 250 kbit/s on GPIO 10/11
+```
+
+After that you'll see a `Queued temp value:` line once per second. With the board alone on the bench, also expect `TX failed` or `error-passive` messages and eventually `Queue full`. That is normal, because no other node is acknowledging its frames yet. Label this board **HUB**.
+
+If the upload fails or no port shows up, put the board in download mode: hold **BOOT**, tap **RESET**, release **BOOT**, then try the upload again.
 
 The sketches call `Serial.setTxTimeoutMs(0)` in `setup()`. This keeps the node running when no serial monitor is attached; without it, the USB-CDC print buffer can block the main loop.
 
-### CAN monitor (Python)
+### 5. Flash the simulator (board 2)
 
-Requires Python 3 and `pyserial`. From any folder:
+Repeat step 4 with board 2, opening `BMS_simulator\BMS_simulator.ino` instead. Leave `SEND_N2K` as `false` for now.
+
+**Check:** the serial monitor (115200 baud) shows `BMS Simulator starting`, then `Queued 0x2F4.` about five times per second, `Queued 0x5F4.` once per second, and `State: 1` after 30 seconds (then 2, then back to 0). As with the hub, a lone board will also show `Queue full` messages. Label this board **SIM**.
+
+### 6. Wire the bench CAN bus
+
+Unplug USB from both boards before wiring. Connect:
+
+| From | To |
+|---|---|
+| HUB CAN-H | SIM CAN-H |
+| HUB CAN-L | SIM CAN-L |
+| HUB GND | SIM GND |
+
+Connect the SH-C31G adapter's CAN-H and CAN-L (and GND) to the same pair of wires.
+
+A CAN bus needs exactly two 120 ohm terminators, one at each physical end. Check whether your boards or adapter already include one (often a jumper or switch) before adding resistors. With everything unpowered, measure the resistance between CAN-H and CAN-L: about **60 ohms** means the termination is correct.
+
+Power both boards from USB. If you later connect the hub to a real NMEA 2000 backbone, check your board's documentation before powering it from both USB and the backbone at once.
+
+**Check:** both serial monitors stop showing `TX failed` and `Queue full`, and the hub prints `ACKed by another node - frame is on the bus`.
+
+### 7. Install Python and pyserial
+
+1. Download Python 3 from [python.org/downloads](https://www.python.org/downloads/) and install it. On the first screen, tick **Add python.exe to PATH**.
+2. Open a **new** Command Prompt and run these (any folder works):
 
 ```
+python --version
 pip install pyserial
 ```
+
+**Check:** `python --version` prints a version number and `pip` finishes without errors.
+
+### 8. Capture the bus with the SH-C31G
+
+1. Plug in the SH-C31G adapter.
+2. Open **Device Manager > Ports (COM & LPT)** and note the COM port that appears (for example `COM8`).
+3. In Command Prompt, `cd` into the **repository folder** (the one containing `can_live_monitor.py`) and run:
+
+```
+python can_live_monitor.py COM8 250 bench
+```
+
+Replace `COM8` with your port.
+
+**Check:** frames scroll by. With the hub and simulator both running you should see:
+- `130312  Temperature` rows once per second from SA `21` (the hub's address, `0x15`), with a decoded value stepping from 20 to 40 C
+- ` 2F4h` rows about five times per second and ` 5F4h` rows once per second (the simulator's 11-bit battery frames)
+
+Press **Ctrl+C** to stop. A file named `logs\capture_<timestamp>_bench.csv` is created next to the script.
+
+### Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| No COM port when plugging in an ESP32 | Charge-only cable, wrong USB port on the board, or the board needs download mode (BOOT + RESET, see step 4) |
+| Upload fails | Wrong board settings, or another program (such as an open serial monitor) is holding the port |
+| Garbled text in the serial monitor | Baud rate is not set to 115200 |
+| Hub keeps printing `TX failed` / `Queue full` | No other node is acknowledging. Check wiring, GND, termination and that both nodes run at 250 kbit/s |
+| Monitor shows no frames | Wrong COM port, bitrate not 250, CAN-H and CAN-L swapped, or termination wrong (should read about 60 ohms) |
+| Monitor says the port is busy | Another program is holding the adapter's COM port. Close it and retry |
+
+Once all eight checks pass, continue to [Usage](#usage).
 
 ## Usage
 
