@@ -119,7 +119,7 @@ move BMS_simulator.ino BMS_simulator\
    - USB CDC On Boot: **Enabled**
    - Flash Size: **8MB**
    - PSRAM: **OPI PSRAM**
-4. Under **Tools > Port**, select the board's COM port. If you're unsure which one it is, unplug the board, look at the list, plug it back in, and pick the one that appears.
+4. Under **Tools > Port**, select the board's COM port. To work out which one it is, see [Finding your COM ports in Device Manager](#finding-your-com-ports-in-device-manager).
 5. Click **Upload** (the right-arrow button) and wait for `Done uploading`.
 6. Open **Tools > Serial Monitor** and set the baud rate (bottom right) to **115200**.
 
@@ -177,7 +177,7 @@ pip install pyserial
 ### 8. Capture the bus with the SH-C31G
 
 1. Plug in the SH-C31G adapter.
-2. Open **Device Manager > Ports (COM & LPT)** and note the COM port that appears (for example `COM8`).
+2. Find the adapter's COM port (for example `COM8`) using [Finding your COM ports in Device Manager](#finding-your-com-ports-in-device-manager).
 3. In Command Prompt, `cd` into the **repository folder** (the one containing `can_live_monitor.py`) and run:
 
 ```
@@ -191,6 +191,48 @@ Replace `COM8` with your port.
 - ` 2F4h` rows about five times per second and ` 5F4h` rows once per second (the simulator's 11-bit battery frames)
 
 Press **Ctrl+C** to stop. A file named `logs\capture_<timestamp>_bench.csv` is created next to the script.
+
+### Finding your COM ports in Device Manager
+
+This setup uses three USB serial devices: the HUB board, the SIM board, and the SH-C31G adapter. Windows gives each one a COM port number, and you need to know which is which. The numbers differ from PC to PC, so don't copy anyone else's.
+
+**Open Device Manager**
+
+Right-click the **Start** button and choose **Device Manager**. (Alternatively, press **Win + X** and pick it from the menu, or type `Device Manager` into the Start search box.)
+
+**Find the port**
+
+1. In Device Manager, expand **Ports (COM & LPT)**. Note every entry already in the list.
+2. Plug in **one** device. Within a few seconds a new entry appears, such as `USB Serial Device (COM6)`. The number in parentheses is the port. If nothing appears, click **Action > Scan for hardware changes**.
+3. Write the port down, then unplug that device and repeat for the next one.
+
+Plugging in one device at a time is the most reliable method. The ESP32-S3 boards and the SH-C31G adapter can all show up with similar generic names such as `USB Serial Device`, so the name alone won't tell you which is which.
+
+Keep a record like this:
+
+| Device | Port | Used for |
+|---|---|---|
+| HUB board | `COM_` | Arduino upload and serial monitor |
+| SIM board | `COM_` | Arduino upload and serial monitor |
+| SH-C31G adapter | `COM_` | `can_live_monitor.py` |
+
+**Confirm what a port belongs to (optional)**
+
+Right-click the entry, choose **Properties > Details**, and set the **Property** dropdown to **Hardware Ids**. An ESP32-S3 board using its native USB shows `VID_303A` (Espressif's vendor ID).
+
+**Where to use the port numbers**
+- Arduino IDE: **Tools > Port** lists the same `COM` numbers.
+- Python monitor: pass the adapter's port as the first argument, for example `python can_live_monitor.py COM8 250`.
+
+**Good to know**
+- Port numbers can change if you plug a device into a different USB port. Recheck Device Manager after moving anything.
+- Only one program can hold a port at a time. Close the Arduino serial monitor before uploading to that board, and close the Python monitor before using the adapter elsewhere.
+
+**If nothing appears under Ports (COM & LPT)**
+- Look for an **Other devices** or **Unknown device** entry with a yellow warning triangle. Right-click it and choose **Update driver > Search automatically for drivers**.
+- Try a different USB cable (it must carry data) and a different USB port on the PC.
+- For an ESP32-S3 board, put it in download mode: hold **BOOT**, tap **RESET**, then release **BOOT**. A new port should appear.
+- For the SH-C31G, `can_live_monitor.py` needs the adapter to appear as a virtual COM port running slcan (LAWICEL) firmware. If it shows up under **Universal Serial Bus devices** instead of **Ports**, it is probably running different firmware and the monitor won't be able to talk to it.
 
 ### Troubleshooting
 
@@ -274,5 +316,4 @@ The 29-bit CAN ID is built as `(priority << 26) | (PGN << 8) | source_address`. 
 
 ## Authors
 
-Morgan State University senior design team: Marcus Bazemore II, Derrick Byron Cook II, Alyson Jones, Dr. Richard Dean
-
+Morgan State University senior design team: Marcus Bazemore II, Derrick Byron Cook II, Alyson Jones.
