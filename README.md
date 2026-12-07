@@ -274,4 +274,5 @@ The 29-bit CAN ID is built as `(priority << 26) | (PGN << 8) | source_address`. 
 
 ## Authors
 
-Morgan State University senior design team: Marcus Bazemore II, Derrick Byron Cook II, Alyson Jones.
+Morgan State University senior design team: Marcus Bazemore II, Derrick Byron Cook II, Alyson Jones, Dr. Richard Dean
+
